@@ -1,0 +1,126 @@
+function Calculator() {
+  const numOffices = 6; // TO CHANGE IF NEEDED
+  const columnsBeforeData = 6; // TO CHANGE IF NEEDED (HOW MANY COLUMNS DO YOU HAVE BEFORE YOUR DATA)
+
+  //Formatting Data
+  let sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Form Responses 1");
+  let data = sheet.getDataRange().getValues();
+  for (let i = 0; i < data.length; i++){
+    data[i] = data[i].slice(columnsBeforeData) 
+  }
+  for(let i = 1; i < data.length; i++)
+    for (let j = 0; j < data[i].length; j++)
+      data[i][j] = data[i][j].toString().substring(0,1);
+  
+
+  //Looping througb each office
+  let votes = new Map();
+  let currentOffice = "";
+  for(let i = 0; i < data[0].length; i++){
+    let shouldITally = (!(currentOffice == (data[0][i].toString()).substring(0,(data[0][i].toString()).indexOf('[')-1)));
+    let name = (data[0][i].toString()).substring((1+data[0][i].toString()).indexOf('['),(data[0][i].toString()).indexOf(']'));
+    if(shouldITally && (votes.size != 0)){
+      //include all the tallying stuff here
+      Logger.log(currentOffice);
+      tally(data,votes,i)
+      votes.clear()
+    }
+    votes.set(name, searchSpreadSheet(data,i,1));
+    currentOffice = (data[0][i].toString()).substring(0,(data[0][i].toString()).indexOf('[')-1);
+  }
+  Logger.log(currentOffice);
+  tally(data,votes,data[0].length);
+  votes.clear();
+}
+
+function searchSpreadSheet(data,column,num){
+  let count = 0;
+  for(let i = 0; i < data.length; i++){
+    if(data[i][column] == num)
+      count++;
+  }
+  return count;
+}
+
+function isMajority(map){
+  let sum = 0;
+  for (const x of map.values()) {
+    sum += x;
+  }
+  for (let i = 0; i < map.size; i++){
+    if (Array.from(map.values())[i] >= sum/2)
+      return true;
+  }
+  return false;
+}
+function getMajorityName(map){
+  let sum = 0;
+  for (const x of map.values()) {
+    sum += x;
+  }
+  let name = "";
+  for (let i = 0; i < map.size; i++){
+    if (Array.from(map.values())[i] >= sum/2){
+      return Array.from(map.keys())[i]+"";
+    }
+      
+  }
+  return "";
+}
+
+function redistributeVotes(data, map, nameOfEliminatedPerson, columnMap){
+  map.delete(nameOfEliminatedPerson); // eliminate candidate
+  let rowOfVoteAdded = [];
+  for(let x of map.keys()){
+    map.set(x,0);
+  }
+  for (let j = 1; j < data.length; j++){
+    data[j][columnMap.get(nameOfEliminatedPerson)] = 999;
+  }
+  for (let j = 1; j < data.length; j++){
+    if (j == 10){
+      let de = 1;
+    }
+    let min = ["",999999999];
+    for (let [candidate, columnIndex] of columnMap){
+       if (data[j][columnIndex] < min[1]){
+          min = [candidate,data[j][columnIndex]];
+       }
+    }
+    map.set(min[0],map.get(min[0])+1);
+  }
+  Logger.log([...map.entries()]);
+  return map;
+}
+
+
+function tally(data, map,i){
+  let worked = true;
+  Logger.log([...map.entries()]);
+  let columnMap = new Map();
+  for (let j = 0; j < map.size; j++){
+      columnMap.set(Array.from(map.keys())[j],i-(map.size - j))
+    }
+  while (!isMajority(map)){
+    //determine who needs to be eliminated
+    let minVotes = Math.min(...Array.from(map.values()));
+    let toEliminate = [];
+
+    let index = -1;
+    for (let [name, count] of map.entries()) {
+      if (count === minVotes) toEliminate.push(name);
+    }
+
+    if(toEliminate.length >= map.size || toEliminate.length != 1) {
+      worked = false;
+      Logger.log("There's an issue, please hand count")
+      break;
+    }
+    map = redistributeVotes(data,map,toEliminate.toString(),columnMap)
+    columnMap.delete(toEliminate.toString());
+    Logger.log([...map.entries()])
+  }
+  if (worked)
+    Logger.log(getMajorityName(map) + " Won!")
+  
+}
